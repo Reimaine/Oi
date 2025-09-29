@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Fish Auto Farm - Demo</title>
+<style>
+  body { font-family: system-ui, -apple-system, Roboto, "Segoe UI", Arial; background:#f3f6fb; margin:0; height:100vh; }
+  /* Painel arrastável */
+  #farmPanel {
+    position: fixed;
+    top: 80px;
+    left: 40px;
+    width: 300px;
+    background: linear-gradient(180deg,#ffffff,#eef6ff);
+    border: 1px solid #c9d9f2;
+    border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(15,40,80,0.12);
+    z-index: 9999;
+    user-select: none;
+    overflow: hidden;
+  }
+  #panelHeader {
+    cursor: move;
+    background: linear-gradient(90deg,#4f8bf7,#2ec7ff);
+    color: white;
+    padding: 10px;
+    font-weight: 600;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+  #panelHeader .title { font-size:14px; }
+  #panelBody {
+    padding: 12px;
+    color:#123;
+    font-size:14px;
+  }
+  .row { margin-bottom:10px; display:flex; gap:8px; align-items:center; }
+  button, input[type="number"] { padding:8px 10px; border-radius:6px; border:1px solid #bcd6ff; background:white; }
+  button.primary { background:#2b8cff; color:white; border-color:#1b6fe6; box-shadow: 0 2px 6px rgba(43,140,255,0.22); }
+  button.warn { background:#ff6b6b; color:white; border-color:#e14b4b; }
+  input[type="number"] { width:90px; }
+  label { font-size:13px; color:#0a2b4a; }
+  .small { font-size:12px; color:#446; }
+
+  /* Botão imagem para reabrir o painel */
+  #reopenBtn {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1px solid #cbd9ee;
+    box-shadow: 0 6px 18px rgba(10,30,80,0.12);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index: 9998;
+    cursor:pointer;
+  }
+  #reopenBtn img { width:36px; height:36px; object-fit:cover; border-radius:6px; }
+
+  /* Simulação do botão Fish (onde o auto-farm "clica") */
+  #gameArea {
+    padding: 24px;
+  }
+  #fishButton {
+    background: linear-gradient(180deg,#ffeaa7,#ffd26a);
+    border:1px solid #f0c86f; border-radius:10px; padding:18px 28px;
+    font-weight:700; font-size:18px; cursor:pointer;
+  }
+  #log { margin-top:12px; font-family:monospace; background:#fff; border:1px solid #e6eefc; padding:10px; border-radius:8px; max-height:160px; overflow:auto; }
+</style>
+</head>
+<body>
+
+<!-- Painel principal -->
+<div id="farmPanel" role="dialog" aria-label="Fish Auto Farm Panel">
+  <div id="panelHeader">
+    <div class="title">Fish Auto Farm (Demo)</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button id="closePanelBtn" title="Fechar painel" style="background:transparent;border:none;color:white;font-weight:700;cursor:pointer">×</button>
+    </div>
+  </div>
+
+  <div id="panelBody">
+    <div class="row">
+      <label>Intervalo (ms):</label>
+      <input id="intervalInput" type="number" value="800" min="50" step="50" />
+    </div>
+
+    <div class="row">
+      <button id="startBtn" class="primary">Iniciar Auto‑Farm</button>
+      <button id="stopBtn">Parar</button>
+    </div>
+
+    <div class="row">
+      <button id="closeTabBtn" class="warn">Fechar guia (tenta)</button>
+      <div class="small" style="margin-left:auto">Nota: só funciona se a aba foi aberta via window.open</div>
+    </div>
+
+    <div style="margin-top:8px" class="small">
+      Use isto apenas para testes locais. Não use para trapacear em jogos online.
+    </div>
+  </div>
+</div>
+
+<!-- Botão imagem para reabrir -->
+<div id="reopenBtn" title="Abrir painel">
+  <!-- Você pode substituir o src por qualquer imagem local/remota -->
+  <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><rect rx='8' ry='8' width='48' height='48' fill='%232b8cff'/><g transform='translate(8 12)' fill='white'><rect width='8' height='18' rx='2'/><rect x='10' width='8' height='12' rx='2'/></g></svg>" alt="abrir painel"/>
+</div>
+
+<!-- Área de demonstração do "jogo" -->
+<div id="gameArea">
+  <h3>Simulação: botão "Fish"</h3>
+  <button id="fishButton">🎣 Fish</button>
+  <div id="log"><strong>Log:</strong><br></div>
+</div>
+
+<script>
+/* ---------- Draggable panel (mouse + touch) ---------- */
+(function(){
+  const panel = document.getElementById('farmPanel');
+  const header = document.getElementById('panelHeader');
+
+  let dragging = false;
+  let startX = 0, startY = 0;
+  let startLeft = 0, startTop = 0;
+
+  function onPointerDown(e){
+    dragging = true;
+    const p = e.touches ? e.touches[0] : e;
+    startX = p.clientX;
+    startY = p.clientY;
+    const rect = panel.getBoundingClientRect();
+    startLeft = rect.left;
+    startTop = rect.top;
+    document.addEventListener('mousemove', onPointerMove);
+    document.addEventListener('mouseup', onPointerUp);
+    document.addEventListener('touchmove', onPointerMove, {passive:false});
+    document.addEventListener('touchend', onPointerUp);
+    e.preventDefault();
+  }
+  function onPointerMove(e){
+    if(!dragging) return;
+    const p = e.touches ? e.touches[0] : e;
+    const dx = p.clientX - startX;
+    const dy = p.clientY - startY;
+    panel.style.left = Math.max(6, startLeft + dx) + 'px';
+    panel.style.top  = Math.max(6, startTop + dy) + 'px';
+    e.preventDefault();
+  }
+  function onPointerUp(){
+    dragging = false;
+    document.removeEventListener('mousemove', onPointerMove);
+    document.removeEventListener('mouseup', onPointerUp);
+    document.removeEventListener('touchmove', onPointerMove);
+    document.removeEventListener('touchend', onPointerUp);
+  }
+
+  header.addEventListener('mousedown', onPointerDown);
+  header.addEventListener('touchstart', onPointerDown, {passive:false});
+})();
+
+/* ---------- Auto-farm logic (demo) ---------- */
+const fishButton = document.getElementById('fishButton');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const intervalInput = document.getElementById('intervalInput');
+const logEl = document.getElementById('log');
+let farmIntervalId = null;
+
+function log(msg){
+  const time = new Date().toLocaleTimeString();
+  logEl.innerHTML += `<div>[${time}] ${msg}</div>`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+fishButton.addEventListener('click', () => {
+  // Simula evento de pescar
+  log('Você pescou! 🎣');
+});
+
+startBtn.addEventListener('click', () => {
+  const ms = Number(intervalInput.value) || 800;
+  if(ms < 20){
+    alert('Intervalo muito baixo — aumente para evitar uso excessivo.');
+    return;
+  }
+  if(farmIntervalId) {
+    log('Auto-Farm já está rodando.');
+    return;
+  }
+  farmIntervalId = setInterval(() => {
+    // "Clica" no botão fish
+    fishButton.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true}));
+  }, ms);
+  log(`Auto-Farm iniciado (intervalo ${ms} ms)`);
+});
+
+stopBtn.addEventListener('click', () => {
+  if(farmIntervalId){
+    clearInterval(farmIntervalId);
+    farmIntervalId = null;
+    log('Auto-Farm parado.');
+  } else {
+    log('Auto-Farm não estava rodando.');
+  }
+});
+
+/* ---------- Fechar/ocultar painel e botão imagem reabrir ---------- */
+const closePanelBtn = document.getElementById('closePanelBtn');
+const reopenBtn = document.getElementById('reopenBtn');
+const farmPanel = document.getElementById('farmPanel');
+
+closePanelBtn.addEventListener('click', () => {
+  // Apenas esconde o painel (para impedir perda do estado)
+  farmPanel.style.display = 'none';
+  // opcional: parar auto-farm ao fechar
+  if(farmIntervalId){
+    clearInterval(farmIntervalId);
+    farmIntervalId = null;
+    log('Auto-Farm parado (painel fechado).');
+  }
+});
+
+reopenBtn.addEventListener('click', () => {
+  farmPanel.style.display = 'block';
+});
+
+/* ---------- Botão tentar fechar a guia ---------- */
+const closeTabBtn = document.getElementById('closeTabBtn');
+closeTabBtn.addEventListener('click', () => {
+  // AVISO: window.close() só funciona se a aba/janela foi aberta via script (window.open).
+  const ok = confirm('Deseja tentar fechar esta guia? Isso só funciona em algumas condições (se a aba foi aberta via script).');
+  if(!ok) return;
+  try {
+    window.close();
+    // se não fechou, informe
+    setTimeout(() => {
+      log('Tentativa de fechar a guia executada. Se a aba não fechar, o navegador bloqueou a ação.');
+    }, 200);
+  } catch (e){
+    log('Erro ao tentar fechar a aba: ' + e.message);
+  }
+});
+
+/* ---------- Ajuda para salvar/usar ---------- */
+log('Painel pronto. Use o botão "Fish" para testar. Clique em "Iniciar Auto‑Farm".');
+</script>
+
+</body>
+</html>
